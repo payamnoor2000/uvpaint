@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: uv-paint-inspector
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: AI_PROVIDER
+        value: cloudflare
+      - key: CLOUDFLARE_MODEL
+        value: "@cf/meta/llama-3.2-11b-vision-instruct"
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: APP_ACCESS_CODE
+        sync: false
+      - key: DATABASE_PATH
+        value: /tmp/uvpaint.sqlite3

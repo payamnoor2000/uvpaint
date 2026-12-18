@@ -1,0 +1,39 @@
+گزارش آزمون مهندسی - هوشرنگ PWA + FastAPI
+تاریخ: 2026-12-18
+
+محیط آزمون:
+- Python 3.13
+- FastAPI TestClient / HTTPX
+- pytest
+- Node.js 22 (syntax check)
+- Chromium/Playwright موجود بود، اما دسترسی مرورگر به localhost توسط محیط اجرایی با ERR_BLOCKED_BY_ADMINISTRATOR مسدود شد.
+
+نتایج موفق:
+1. pytest: ده آزمون موفق (10 passed).
+2. python -m compileall -q app: موفق.
+3. node --check static/app.js: موفق.
+4. JSON manifest: معتبر.
+5. TestClient مسیرهای /، CSS، JavaScript، manifest، service worker و آیکون‌ها: همگی HTTP 200.
+6. API health و config: HTTP 200.
+7. ایجاد بازرسی: موفق.
+8. اجرای مسیر Demo برای تصویر JPEG آزمایشی: موفق.
+9. ثبت تصمیم کارشناس: موفق.
+10. دریافت تاریخچه تحلیل: موفق.
+11. اعتبارسنجی mode نامعتبر: HTTP 422.
+12. فایل تصویری خراب: HTTP 415.
+13. شناسه بازرسی ناشناخته: HTTP 404.
+14. حفاظت APP_ACCESS_CODE: درخواست بدون کد HTTP 401 و با کد صحیح موفق.
+15. نبود اعتبارنامه Gemini: خطای کنترل‌شده HTTP 503.
+16. قرارداد Gemini Interactions با HTTP client شبیه‌سازی‌شده: مدل، ورودی تصویر، store=false، هدر API key و parsing پاسخ model_output بررسی شد.
+17. قرارداد Cloudflare Workers AI با HTTP client شبیه‌سازی‌شده: endpoint مدل، Bearer token، data URL تصویر و parsing result.response بررسی شد.
+18. نبود اعتبارنامه Cloudflare: خطای کنترل‌شده HTTP 503.
+19. خروجی JSON نامعتبر مدل: پاسخ کنترل‌شده HTTP 502 و عدم ذخیره یافته نامعتبر.
+
+موارد آزمون‌نشده / محدودیت:
+- اعتبارنامه Cloudflare و Gemini در اختیار محیط آزمون نبود؛ بنابراین فراخوانی واقعی Provider، سهمیه حساب و کیفیت تشخیص تصویری با سرویس زنده تست نشده است. تست Adapter با HTTP client شبیه‌سازی‌شده، تست سرویس زنده محسوب نمی‌شود.
+- مرورگر Chromium توسط سیاست محیطی دسترسی به localhost را مسدود کرد؛ آزمون UI مرورگری کامل انجام نشد.
+- نصب روی گوشی فیزیکی Android، مجوز دوربین واقعی، دوربین پشت، کیفیت فریم RGB/UV365 و عملکرد دوربین در نور UV در این محیط قابل آزمایش نبود.
+- نصب PWA با HTTPS در Render پس از استقرار باید توسط کاربر بررسی شود.
+
+نتیجه:
+کد Backend از نظر تست‌های خودکار و فایل‌های PWA از نظر ارائه HTTP بررسی شده‌اند. این نتیجه به معنی تأیید کامل محصول یا تأیید تشخیص LLM نیست. برای تکمیل پذیرش باید اعتبارنامه مجاز Cloudflare Workers AI، گوشی Android واقعی و تصاویر نمونه واقعی در اختیار باشد.
