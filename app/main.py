@@ -166,21 +166,30 @@ async def analyze(inspection_id: str, image: UploadFile=File(...), mode: str=For
                     json.dumps(data.get("errors", []), ensure_ascii=False)[:1500],
                 )
                 raise HTTPException(502, "CLOUDFLARE_AI_PROVIDER_ERROR")
-            text = data.get("result", {}).get("response")
-            if not text:
+            response_value = data.get("result", {}).get("response")
+            if response_value is None or response_value == "":
                 logger.error("Cloudflare Workers AI response has no result.response; top_level_keys=%s result_keys=%s",
                              list(data.keys()), list(data.get("result", {}).keys()) if isinstance(data.get("result"), dict) else [])
                 raise ValueError("Missing Cloudflare model response")
-            text = text.strip()
-            if text.startswith("```"):
-                text = text.split("\n", 1)[-1]
-                if text.endswith("```"):
-                    text = text[:-3]
-            try:
-                result = json.loads(text)
-            except json.JSONDecodeError:
-                logger.exception("Cloudflare model returned non-JSON text; response_prefix=%s", text[:1200])
-                raise
+
+            # Workers AI responses may contain either JSON text or an already-decoded object.
+            # Never call string methods on a dict/list.
+            if isinstance(response_value, dict):
+                result = response_value
+            elif isinstance(response_value, str):
+                text = response_value.strip()
+                if text.startswith("```"):
+                    text = text.split("\n", 1)[-1]
+                    if text.endswith("```"):
+                        text = text[:-3].strip()
+                try:
+                    result = json.loads(text)
+                except json.JSONDecodeError:
+                    logger.exception("Cloudflare model returned non-JSON text; response_prefix=%s", text[:1200])
+                    raise
+            else:
+                logger.error("Unsupported Cloudflare response type: %s", type(response_value).__name__)
+                raise ValueError("Unsupported Cloudflare model response type")
         except HTTPException:
             raise
         except httpx.TimeoutException:
