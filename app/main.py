@@ -166,30 +166,47 @@ async def analyze(inspection_id: str, image: UploadFile=File(...), mode: str=For
                     json.dumps(data.get("errors", []), ensure_ascii=False)[:1500],
                 )
                 raise HTTPException(502, "CLOUDFLARE_AI_PROVIDER_ERROR")
-            response_value = data.get("result", {}).get("response")
-            if response_value is None or response_value == "":
+            raw_output = data.get("result", {}).get("response")
+            if raw_output is None or raw_output == "":
                 logger.error("Cloudflare Workers AI response has no result.response; top_level_keys=%s result_keys=%s",
                              list(data.keys()), list(data.get("result", {}).keys()) if isinstance(data.get("result"), dict) else [])
                 raise ValueError("Missing Cloudflare model response")
 
-            # Workers AI responses may contain either JSON text or an already-decoded object.
-            # Never call string methods on a dict/list.
-            if isinstance(response_value, dict):
-                result = response_value
-            elif isinstance(response_value, str):
-                text = response_value.strip()
+            # Some Workers AI vision responses arrive as structured objects; others are plain prose.
+            # Normalize the type before parsing, and never fail the whole inspection merely because
+            # the model ignored the JSON-only instruction.
+            if isinstance(raw_output, dict):
+                result = raw_output
+            elif isinstance(raw_output, str):
+                text = raw_output.strip()
                 if text.startswith("```"):
                     text = text.split("\n", 1)[-1]
-                    if text.endswith("```"):
-                        text = text[:-3].strip()
+                    if text.rstrip().endswith("```"):
+                        text = text.rstrip()[:-3].strip()
                 try:
                     result = json.loads(text)
                 except json.JSONDecodeError:
-                    logger.exception("Cloudflare model returned non-JSON text; response_prefix=%s", text[:1200])
-                    raise
+                    logger.warning("Cloudflare model returned prose instead of JSON; converting to a review-only observation. response_prefix=%s", text[:1200])
+                    # Preserve the model's actual visual description without inventing structured
+                    # defect labels, locations, or certainty that were not returned by the model.
+                    cleaned = text.replace("**", "").replace("\r", "").strip()
+                    result = {
+                        "overall_status": "findings_available",
+                        "image_quality": "limited",
+                        "overall_observation_fa": cleaned,
+                        "findings": [{
+                            "category": "other_observable_irregularity",
+                            "title_fa": "توصیف متنی مدل، نیازمند بررسی کارشناس",
+                            "observation_fa": cleaned,
+                            "possible_causes_fa": [],
+                            "visual_clarity": "ambiguous",
+                            "bbox_norm": None,
+                            "recommended_action_fa": "این توصیف را به‌عنوان سرنخ اولیه بررسی کنید؛ از پنل و زاویه مناسب عکس تکمیلی بگیرید و یافته را شخصاً تأیید یا رد کنید.",
+                            "limitations_fa": "مدل پاسخ را در قالب JSON ساختاریافته برنگرداند؛ بنابراین هیچ عیب مشخص، محل عیب یا نتیجه قطعی از متن استخراج نشده است."
+                        }]
+                    }
             else:
-                logger.error("Unsupported Cloudflare response type: %s", type(response_value).__name__)
-                raise ValueError("Unsupported Cloudflare model response type")
+                raise ValueError(f"Unsupported Cloudflare response type: {type(raw_output).__name__}")
         except HTTPException:
             raise
         except httpx.TimeoutException:
