@@ -7,6 +7,7 @@ import sqlite3
 import base64
 import hashlib
 import logging
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,7 +41,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="UV Paint Inspector API", version="1.1.4", lifespan=lifespan)
+app = FastAPI(title="UV Paint Inspector API", version="1.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
@@ -204,7 +205,8 @@ def config():
     return {
         "modes": ["RGB", "UV365"], "panels": sorted(PANEL_CODES),
         "max_image_bytes": MAX_BYTES, "provider": PROVIDER,
-        "model": current_model(), "llm_configured": llm_configured()
+        "model": current_model(), "llm_configured": llm_configured(),
+        "live_scan": True, "live_scan_strategy": "sequential_frames_no_overlap"
     }
 
 
@@ -235,8 +237,11 @@ async def analyze(
     inspection_id: str,
     image: UploadFile = File(...),
     mode: str = Form(...),
-    panel_code: str = Form(...)
+    panel_code: str = Form(...),
+    live_mode: bool = Form(False),
+    frame_id: str = Form("")
 ):
+    request_started = time.perf_counter()
     if mode not in MODES:
         raise HTTPException(422, "INVALID_MODE")
     if panel_code not in PANEL_CODES:
@@ -266,21 +271,31 @@ async def analyze(
     response_type = "structured_analysis"
 
     if PROVIDER == "demo":
-        result = {
-            "overall_status": "findings_available",
-            "image_quality": "acceptable",
-            "overall_observation_fa": "حالت آزمایشی: این نتیجه از تصویر استخراج نشده است.",
-            "findings": [{
-                "category": "other_observable_irregularity",
-                "title_fa": "نمونه آزمایشی",
-                "observation_fa": "این یافته صرفاً برای آزمون رابط کاربری تولید شده و تشخیص واقعی نیست.",
-                "possible_causes_fa": [],
-                "visual_clarity": "weak",
-                "bbox_norm": {"x_min": 0.2, "y_min": 0.2, "x_max": 0.7, "y_max": 0.7},
-                "recommended_action_fa": "برای تحلیل واقعی، کلید ارائه‌دهنده هوش مصنوعی را تنظیم کنید.",
-                "limitations_fa": "نتیجه شبیه‌سازی‌شده است."
-            }]
-        }
+        if live_mode:
+            # Demo mode must never paint a fabricated detection box over a live vehicle image.
+            result = {
+                "overall_status": "no_observation",
+                "image_quality": "acceptable",
+                "overall_observation_fa": "حالت آزمایشی فعال است؛ تحلیل واقعی فریم انجام نمی‌شود.",
+                "findings": []
+            }
+            response_type = "demo_simulation"
+        else:
+            result = {
+                "overall_status": "findings_available",
+                "image_quality": "acceptable",
+                "overall_observation_fa": "حالت آزمایشی: این نتیجه از تصویر استخراج نشده است.",
+                "findings": [{
+                    "category": "other_observable_irregularity",
+                    "title_fa": "نمونه آزمایشی",
+                    "observation_fa": "این یافته صرفاً برای آزمون رابط کاربری تولید شده و تشخیص واقعی نیست.",
+                    "possible_causes_fa": [],
+                    "visual_clarity": "weak",
+                    "bbox_norm": {"x_min": 0.2, "y_min": 0.2, "x_max": 0.7, "y_max": 0.7},
+                    "recommended_action_fa": "برای تحلیل واقعی، کلید ارائه‌دهنده هوش مصنوعی را تنظیم کنید.",
+                    "limitations_fa": "نتیجه شبیه‌سازی‌شده است."
+                }]
+            }
 
     elif PROVIDER == "cloudflare":
         if not CF_ACCOUNT_ID or not CF_API_TOKEN:
@@ -296,8 +311,12 @@ async def analyze(
             "Consider glare, dirt, polish, wax, exposure, focus and angle as alternative explanations. "
             "If image quality is insufficient use overall_status insufficient_image. "
             "If no visible reportable issue, use no_observation and empty findings. "
-            "Avoid repeating the same observation in overall_observation_fa and findings. "
-            "Each finding must add a distinct observation. Return ONLY valid JSON, no markdown, matching this exact structure: "
+            "Keep overall_observation_fa to one concise sentence summarizing the frame. "
+            "Do not repeat that sentence in findings. Each finding must describe one distinct visible issue. "
+            "For a visible localized irregularity, return a tight normalized bbox_norm around the actual affected region. "
+            "Do not invent a bbox: use null when the location cannot be reliably localized. "
+            "For live scanning, avoid vague claims; return no_observation with an empty findings array when no reportable irregularity is visible. "
+            "Return ONLY valid JSON, no markdown, matching this exact structure: "
             + json.dumps({
                 "overall_status": "findings_available|no_observation|insufficient_image",
                 "image_quality": "acceptable|limited|unsuitable",
@@ -405,7 +424,10 @@ async def analyze(
             + "هرگز اصالت کارخانه‌ای، رنگ‌شدگی قطعی، ضخامت رنگ یا ترکیب شیمیایی را نتیجه‌گیری نکن. "
             "بازتاب، آلودگی، پولیش، واکس، نوردهی، فوکوس و زاویه را به‌عنوان علت جایگزین لحاظ کن. "
             "اگر تصویر ناکافی است insufficient_image بده. اگر مورد قابل مشاهده‌ای نیست findings خالی و no_observation بده. "
-            "در خلاصه و یافته‌ها یک مشاهده را تکرار نکن. حداکثر 3 یافته. کادرها نرمال‌شده نسبت به همین تصویر هستند. فارسی بنویس."
+            "خلاصه را در یک جمله کوتاه بنویس و آن را در یافته‌ها تکرار نکن. هر یافته باید یک ناهنجاری مجزا باشد. "
+            "برای هر ناهنجاری قابل مکان‌یابی، bbox_norm دقیق و نرمال‌شده نسبت به همین تصویر برگردان. "
+            "اگر محل دقیق قابل تعیین نیست bbox_norm را null قرار بده و مختصات نساز. "
+            "حداکثر 3 یافته. فارسی بنویس."
         )
         mime = image.content_type if image.content_type in ("image/jpeg", "image/png", "image/webp") else "image/jpeg"
         body = {
@@ -458,22 +480,29 @@ async def analyze(
             except Exception:
                 finding["bbox_norm"] = None
 
-    # Metadata is additive; older clients safely ignore it.
+    # Live frames are intentionally not written to the history table. Otherwise a short
+    # scan would create hundreds of near-duplicate database rows. Manual captures retain
+    # the existing persistence and expert-decision workflow.
     result["response_type"] = response_type
-    aid = str(uuid.uuid4())
-    sha = hashlib.sha256(raw).hexdigest()
-    con = db()
-    con.execute(
-        "INSERT INTO analyses VALUES(?,?,?,?,?,?,?,?,?)",
-        (aid, inspection_id, mode, panel_code, sha, PROVIDER, current_model(),
-         json.dumps(result, ensure_ascii=False), now())
-    )
-    con.commit()
-    con.close()
+    result["frame_id"] = frame_id or None
+    server_elapsed_ms = round((time.perf_counter() - request_started) * 1000)
+    aid = None
+    if not live_mode:
+        aid = str(uuid.uuid4())
+        sha = hashlib.sha256(raw).hexdigest()
+        con = db()
+        con.execute(
+            "INSERT INTO analyses VALUES(?,?,?,?,?,?,?,?,?)",
+            (aid, inspection_id, mode, panel_code, sha, PROVIDER, current_model(),
+             json.dumps(result, ensure_ascii=False), now())
+        )
+        con.commit()
+        con.close()
     return {
         "analysis_id": aid, "inspection_id": inspection_id, "mode": mode,
         "panel_code": panel_code, "provider": PROVIDER, "model": current_model(),
-        "result": result
+        "live_mode": live_mode, "frame_id": frame_id or None,
+        "server_elapsed_ms": server_elapsed_ms, "result": result
     }
 
 
