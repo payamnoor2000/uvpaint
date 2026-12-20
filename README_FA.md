@@ -1,85 +1,121 @@
-# هوشرنگ PWA + FastAPI (نسخه آزمایشی)
+# HoshRang Paint Scanner
 
-## معماری و فایل‌ها
-- `app/main.py`: API، اعتبارسنجی تصویر، اتصال واقعی Gemini، SQLite و ثبت تصمیم.
-- `static/index.html`: صفحات PWA و فرم‌ها.
-- `static/app.js`: دوربین، ثبت فریم، ارتباط API، نمایش یافته و ثبت تصمیم.
-- `static/style.css`: رابط فارسی واکنش‌گرا.
-- `static/manifest.webmanifest`: مشخصات نصب PWA.
-- `static/sw.js`: کش فایل‌های رابط؛ API کش نمی‌شود.
-- `tests/test_api.py`: آزمون‌های API و PWA.
+پروژه بومی Android برای غربالگری اپتیکی سطح رنگ خودرو با دوربین موبایل. خروجی این مخزن یک پروژه Kotlin/CameraX است و فایل APK آن با GitHub Actions ساخته می‌شود؛ بنابراین برای ساخت APK در ویندوز نیازی به نصب Android Studio، JDK یا Android SDK ندارید.
 
-## مدل LLM
-Provider پیش‌فرض `cloudflare` و مدل پیش‌فرض `@cf/meta/llama-3.2-11b-vision-instruct` است. این یک LLM بینایی چندوجهی واقعی از Meta است که از طریق Cloudflare Workers AI اجرا می‌شود و تصویر واقعی به آن ارسال می‌شود. سهمیه رایگان Workers AI برابر ۱۰٬۰۰۰ Neurons در روز است؛ پس از عبور از سهمیه در پلن Free درخواست‌ها متوقف می‌شوند و برای ادامه باید تا ریست روزانه صبر کنید یا پلن پولی انتخاب کنید. این سهمیه نامحدود نیست. مدل برای اولین استفاده نیازمند پذیرش مجوز Meta است.
+> این برنامه بازسازی مستقلِ قابلیت‌های قابل مشاهده XralIQ است و محصول رسمی یا وابسته به سازنده آن نیست. کد، مدل و الگوریتم محرمانه XralIQ در دسترس عمومی نیست؛ بنابراین این پروژه ادعای یکسانی داخلی یا دقت برابر با آن ندارد.
 
-برای ساخت اعتبارنامه: حساب Cloudflare بسازید، وارد داشبورد Workers AI شوید، گزینه Use REST API را انتخاب کنید، API Token مخصوص Workers AI بسازید و Account ID را بردارید. سپس یک بار مجوز مدل را با درخواست `prompt: "agree"` طبق راهنمای رسمی Cloudflare بپذیرید. نمونه فرمان PowerShell (مقادیر را با اطلاعات خودتان جایگزین کنید):
+## ساخت APK با GitHub Actions در ویندوز
 
-```powershell
-$headers = @{ Authorization = "Bearer YOUR_CLOUDFLARE_API_TOKEN" }
-$body = @{ prompt = "agree" } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/run/@cf/meta/llama-3.2-11b-vision-instruct" -Headers $headers -ContentType "application/json" -Body $body
-``` Account ID و Token را فقط در متغیرهای محیطی سرور قرار دهید؛ هرگز در JavaScript یا PWA قرار ندهید.
+### 1) ساخت مخزن
 
-Provider جایگزین `gemini` نیز در کد باقی مانده است و با `GEMINI_API_KEY` کار می‌کند، اما برای این استقرار، Cloudflare انتخاب پیش‌فرض است.
+1. وارد [github.com](https://github.com) شوید و یک حساب بسازید یا وارد حساب خود شوید.
+2. روی **New repository** کلیک کنید.
+3. نام مخزن را `paintscan` بگذارید.
+4. پیشنهاد: مخزن را **Private** بسازید.
+5. روی **Create repository** کلیک کنید.
 
-برای دریافت کلید: وارد Google AI Studio شوید، یک API key بسازید و دسترسی Free Tier پروژه را بررسی کنید. رایگان بودن به واجد شرایط بودن حساب/پروژه و سهمیه مدل وابسته است؛ ممکن است برای برخی پروژه‌ها Free Tier فعال نباشد. بدون فعال‌کردن Billing، در صورت پایان سهمیه درخواست با خطای 429 رد می‌شود و هزینه خودکار ایجاد نمی‌شود. سهمیه را در AI Studio بررسی کنید.
+### 2) بارگذاری همه فایل‌ها
 
-**محدودیت مهم منطقه‌ای:** شرایط رسمی Google می‌گوید اگر API Client را برای کاربران منطقه اقتصادی اروپا (EEA)، سوئیس یا بریتانیا عرضه می‌کنید، باید از Paid Services استفاده شود. بنابراین اگر این PWA در آلمان/EEA برای کاربر قابل استفاده باشد، نباید آن را با سهمیه رایگان Gemini راه‌اندازی کنید؛ پروژه باید به Paid Service واجد شرایط تبدیل شود. برای استفاده از سهمیه رایگان در مناطق دیگر نیز صلاحیت حساب و شرایط همان منطقه را بررسی کنید. در برخی شرایط رایگان، Google ممکن است محتوای ورودی و خروجی را برای بهبود خدمات پردازش کند؛ تصاویر مشتری، پلاک، چهره یا داده محرمانه را برای تست ارسال نکنید. فقط تصاویر آزمایشی فاقد اطلاعات شناسایی استفاده کنید.
+1. فایل ZIP پروژه را در ویندوز Extract کنید.
+2. وارد پوشه اصلی `paintscan` شوید.
+3. در GitHub روی **uploading an existing file** کلیک کنید.
+4. همه فایل‌ها و پوشه‌های داخل `paintscan` را انتخاب و در صفحه بارگذاری رها کنید.
+5. حتماً پوشه مخفی `.github` و فایل `.github/workflows/build-apk.yml` بارگذاری شود. این فایل، دستور ساخت خودکار APK است.
+6. پایین صفحه روی **Commit changes** کلیک کنید و شاخه اصلی را `main` نگه دارید.
 
-## اجرای محلی در Windows
-1. Python 3.11 یا جدیدتر نصب کنید.
-2. ZIP را Extract کنید.
-3. در پوشه پروژه CMD باز کنید.
-4. اجرا کنید:
+اگر پوشه `.github` در انتخاب فایل‌های ویندوز دیده نمی‌شود، در File Explorer از مسیر **View → Show → Hidden items** آن را فعال کنید.
 
-```bat
-py -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-set AI_PROVIDER=cloudflare
-set CLOUDFLARE_ACCOUNT_ID=شناسه_حساب
-set CLOUDFLARE_API_TOKEN=توکن_Workers_AI
-set CLOUDFLARE_MODEL=@cf/meta/llama-3.2-11b-vision-instruct
-set APP_ACCESS_CODE=یک_رمز_تصادفی_طولانی
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+### 3) اجرای Build
+
+1. در مخزن GitHub وارد تب **Actions** شوید.
+2. از فهرست سمت چپ، Workflow با نام **Build APK** را انتخاب کنید.
+3. روی **Run workflow** کلیک کنید.
+4. شاخه `main` را انتخاب و دوباره **Run workflow** را بزنید.
+5. اجرای Workflow را باز کنید و منتظر بمانید تا وضعیت مراحل سبز شود.
+
+با هر Commit جدید روی `main` نیز ساخت APK به‌طور خودکار اجرا می‌شود.
+
+### 4) دریافت APK
+
+1. اجرای موفق سبزرنگ را باز کنید.
+2. به بخش **Artifacts** در پایین صفحه بروید.
+3. فایل `paint-scanner-debug-apk` را دانلود کنید.
+4. ZIP دانلودشده را Extract کنید.
+5. فایل `app-debug.apk` را روی گوشی Android 13 یا بالاتر نصب کنید.
+
+در صورت نمایش پیام امنیتی، اجازه نصب برنامه از همان File Manager یا مرورگری را که APK را باز کرده‌اید فعال کنید. پس از نصب، می‌توانید این اجازه را دوباره غیرفعال کنید.
+
+## کارکردهای پیاده‌سازی‌شده در این نسخه
+
+- صفحه Home با ورود به Frame Scan و Multi-angle Scan.
+- دوربین زنده پشت گوشی با CameraX.
+- پردازش فریم‌ها روی دستگاه با `ImageAnalysis` و سیاست `KEEP_ONLY_LATEST`.
+- حالت Detect برای نمایش نواحی دارای اختلاف موضعی رنگ نسبت به همسایگی.
+- قفل نمونه مرجع رنگ/بافت از ناحیه مرکزی تصویر.
+- Color Difference با ویژگی‌های CIELAB و اختلاف تقریبی ΔE76 نسبت به مرجع قفل‌شده.
+- Surface با ویژگی گرادیان محلی و نمایش اختلاف بافت.
+- Invert با فیلتر معکوس رنگ روی Preview.
+- کنترل حساسیت، چراغ LED و شروع/توقف اسکن.
+- Multi-angle اولیه با هم‌ترازی بصری انتقالی بین فریم‌ها و تجمیع پاسخ هایلایت.
+- نمایش تعداد فریم و کیفیت هم‌ترازی بصری.
+- Capture، انتخاب برچسب، آرشیو محلی، مرور نتیجه، تغییر برچسب، حذف و اشتراک تصویر/گزارش.
+- ذخیره Captureها در فضای خصوصی برنامه؛ بدون ارسال تصویر به سرور.
+
+## محدودیت‌های مهم، بدون ادعای غیرواقعی
+
+1. این نسخه مدل AI آموزش‌دیده اختصاصی رنگ خودرو ندارد؛ الگوریتم‌های آن پردازش تصویر و ویژگی‌محور هستند.
+2. Multi-angle این نسخه از **تطبیق انتقالی دوبعدی فریم‌ها** استفاده می‌کند. این روش معادل ردیابی Pose شش‌درجه‌آزادی ARCore، بازسازی سه‌بعدی سطح یا هم‌ترازی هندسی XralIQ نیست.
+3. عددهای اختلاف، شاخص‌های داخلی الگوریتم هستند، نه احتمال رنگ‌شدگی، درصد اطمینان آزمایشگاهی یا اندازه ضخامت رنگ.
+4. دوربین موبایل رنگ‌سنج کالیبره‌شده نیست. تغییر نور، White Balance، فاصله، زاویه، فوکوس، واکس، پولیش و بازتاب روی نتیجه اثر می‌گذارد.
+5. این برنامه نمی‌تواند رنگ‌شدگی را به‌طور قطعی اثبات یا رد کند. برای تأیید، ضخامت‌سنج و بررسی کارشناس لازم است.
+6. نرخ پردازش و کیفیت روی گوشی‌ها یکسان نیست. حداقل نسخه Android 13 است، اما عملکرد عملی باید روی مدل‌های واقعی گوشی آزموده شود.
+
+## مشخصات ساخت
+
+- Android Gradle Plugin: 8.13.2
+- Gradle: 8.13 (روی GitHub-hosted runner نصب می‌شود)
+- JDK در CI: 17
+- Kotlin: 2.2.21
+- compileSdk / targetSdk: 36
+- minSdk: 33 (Android 13)
+- CameraX: 1.5.3
+- AndroidX Activity: 1.13.1
+- AndroidX Core: 1.20.0
+
+نسخه‌های وابستگی بر اساس مستندات رسمی AndroidX و Gradle انتخاب شده‌اند. فایل Workflow خودش JDK، Android SDK Platform 36، Build Tools و Gradle را روی سرور GitHub آماده می‌کند.
+
+## ساختار اصلی پروژه
+
+```text
+paintscan/
+├── .github/
+│   └── workflows/
+│       └── build-apk.yml
+├── app/
+│   ├── build.gradle.kts
+│   └── src/main/
+│       ├── AndroidManifest.xml
+│       ├── java/ir/hooshrang/paintscanner/
+│       │   ├── MainActivity.kt
+│       │   ├── PaintFrameProcessor.kt
+│       │   ├── ScanOverlay.kt
+│       │   └── CaptureRepository.kt
+│       └── res/
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradle.properties
+└── README_FA.md
 ```
 
-5. در کامپیوتر `http://127.0.0.1:8000` را باز کنید. دوربین در localhost مجاز است.
-6. برای موبایل باید سرویس از طریق HTTPS باز شود. آدرس IP محلی با HTTP معمولی معمولاً برای getUserMedia امن محسوب نمی‌شود.
+## عیب‌یابی GitHub Actions
 
-## انتشار رایگان آزمایشی روی Render
-1. یک حساب Render و GitHub بسازید.
-2. یک مخزن GitHub جدید بسازید و محتویات این پوشه را در آن آپلود کنید.
-3. در Render گزینه New > Web Service را انتخاب و مخزن را متصل کنید.
-4. Runtime را Python انتخاب کنید.
-5. Build Command: `pip install -r requirements.txt`
-6. Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-7. در Environment این متغیرها را اضافه کنید:
-   - `AI_PROVIDER` = `cloudflare`
-   - `CLOUDFLARE_ACCOUNT_ID` = شناسه حساب Cloudflare
-   - `CLOUDFLARE_API_TOKEN` = توکن Workers AI
-   - `CLOUDFLARE_MODEL` = `@cf/meta/llama-3.2-11b-vision-instruct`
-   - `APP_ACCESS_CODE` = یک رمز طولانی و تصادفی که فقط خودتان می‌دانید (برای محافظت از سهمیه LLM)
-   - `DATABASE_PATH` = `/tmp/uvpaint.sqlite3`
-8. پلن Free را انتخاب و Deploy کنید.
-9. پس از Deploy آدرس HTTPS با دامنه `onrender.com` دریافت می‌کنید. همان را با Android Chrome باز کنید.
-10. در کادر «کد دسترسی سرور» همان APP_ACCESS_CODE را وارد و ذخیره کنید.
-11. از منوی Chrome گزینه Install app یا Add to Home screen را انتخاب کنید.
+- **Workflow دیده نمی‌شود:** بررسی کنید `.github/workflows/build-apk.yml` در شاخه `main` وجود داشته باشد و فایل پسوند `.yml` داشته باشد.
+- **خطای Java:** در Workflow باید `Set up JDK 17` اجرا شده باشد.
+- **خطای Gradle:** گزارش مرحله `Set up Gradle 8.13` و سپس مرحله `Build APK` را باز کنید.
+- **خطای SDK 36:** گزارش کامل Build را بررسی کنید؛ Runner باید Android SDK Platform 36 را در اختیار Gradle قرار دهد.
+- **Artifact ایجاد نشده:** فقط وقتی مرحله Build و مرحله Verify سبز شوند، Artifact APK بارگذاری می‌شود. در صورت شکست Build، Artifact گزارش ساخت با نام `paint-scanner-build-reports` بارگذاری می‌شود.
+- **نصب APK ناموفق:** فایل داخل Artifact را Extract کنید و مطمئن شوید دقیقاً `app-debug.apk` را نصب می‌کنید. این Build نسخه Debug است.
 
-## تست بدون API Key
-در تنظیمات Render مقدار `AI_PROVIDER=demo` بگذارید. این حالت فقط جریان دوربین/رابط/ثبت یافته/تصمیم را آزمایش می‌کند و تشخیص تصویر انجام نمی‌دهد. برای تحلیل واقعی مقدار `AI_PROVIDER=cloudflare` و اعتبارنامه معتبر Cloudflare لازم است. برای استفاده از Gemini به‌عنوان جایگزین، `AI_PROVIDER=gemini` و `GEMINI_API_KEY` را تنظیم کنید.
+## مجوز و نسبت با XralIQ
 
-## تست‌ها
-```bash
-pytest -q
-```
-تست‌های موجود: سلامت، سرو PWA، ایجاد بازرسی، تحلیل Demo، ثبت تصمیم، تاریخچه، اعتبارسنجی mode، فایل تصویری نامعتبر و بازرسی ناشناخته.
-
-## محدودیت‌های مهم نسخه آزمایشی
-- دیتابیس SQLite روی Render Free در `/tmp` یا دیسک محلی ماندگار نیست و ممکن است با restart/sleep/redeploy پاک شود. فقط برای تست جریان کار است. اگر `APP_ACCESS_CODE` تعیین کرده‌اید، کد را در PWA وارد کنید.
-- Render Free بعد از ۱۵ دقیقه بی‌درخواستی خاموش می‌شود؛ اولین درخواست بعدی ممکن است حدود یک دقیقه زمان بگیرد.
-- سهمیه Workers AI رایگان روزانه ۱۰٬۰۰۰ Neurons است و بعد از مصرف در پلن Free درخواست‌ها رد می‌شوند. Gemini Free نیز فقط در صورت صلاحیت حساب/منطقه در دسترس است و برای برخی مناطق از جمله عرضه API Client به کاربران EEA، استفاده از Paid Services الزامی است.
-- این نسخه درخواست تحلیل را هم‌زمان پردازش می‌کند؛ برای MVP رایگان از Worker جداگانه استفاده نشده است.
-- پس از تحلیل، تصویر ثابت همان فریم ارسالی نمایش داده می‌شود و کادر تقریبی مدل روی همان Snapshot ترسیم می‌شود؛ کادر خروجی مدل، اندازه‌گیری دقیق مرز عیب نیست.
-- اپلیکیشن فعلاً احراز هویت/مدیریت کاربران و مجوز تجاری ندارد. لینک عمومی را فقط برای تست شخصی استفاده کنید.
-- تشخیص LLM، حتی با پاسخ ساختاریافته، تضمین صحت کارشناسی ندارد. از آن برای حکم قطعی رنگ‌شدگی/OEM استفاده نکنید.
+کد این مخزن مستقل است و تحت MIT ارائه می‌شود. نام، لوگو، تصاویر، کد یا مدل اختصاصی XralIQ در پروژه کپی نشده‌اند. XralIQ فقط مرجع قابلیت‌های محصولی برای طراحی این نمونه مستقل بوده است.
